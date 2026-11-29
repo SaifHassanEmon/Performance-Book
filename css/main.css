@@ -298,8 +298,8 @@ img { max-width: 100%; display: block; }
 .main-content {
   flex: 1;
   padding: 72px var(--space-lg) 90px;
-  max-width: 600px;
   width: 100%;
+  max-width: 100%;
   margin: 0 auto;
 }
 
@@ -1460,7 +1460,8 @@ select option {
 /* ---------- Responsive ---------- */
 @media (min-width: 640px) {
   .main-content {
-    max-width: 640px;
+    max-width: 100%;
+    padding: 76px var(--space-xl) 90px;
   }
   
   .stats-grid {
@@ -1469,6 +1470,32 @@ select option {
   
   .quick-actions {
     grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-header {
+    padding: 0 var(--space-2xl);
+  }
+
+  .main-content {
+    max-width: 100%;
+    padding: 80px var(--space-2xl) 96px;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--space-lg);
+  }
+
+  .quick-actions {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--space-lg);
+  }
+
+  .bottom-nav {
+    justify-content: center;
+    gap: var(--space-2xl);
   }
 }
 
