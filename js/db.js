@@ -4,36 +4,53 @@
    ============================================================ */
 
 const DB = (() => {
-  let _dbInstance = null;
-  let _dbUid = null;
+  // activeDb / activeUid managed explicitly via switchUser().
+  // The Proxy routes all table operations to the current DB instance.
+  let activeDb = null;
+  let activeUid = null;
 
   function getDb() {
-    const user = typeof Auth !== 'undefined' ? Auth.getCurrentUser() : null;
-    const uid = user ? user.uid : 'default';
-    if (_dbInstance && _dbUid === uid) {
-      return _dbInstance;
+    if (!activeDb) {
+      // Bootstrap with 'default' until switchUser() is called by app.js
+      activeUid = 'default';
+      activeDb = new Dexie('PerformanceBookDB_default');
+      activeDb.version(2).stores({
+        yearly_plans: '++id, year, createdAt',
+        monthly_plans: '++id, year, month, createdAt, submitted',
+        daily_reports: '++id, [year+month+day], year, month, day, createdAt',
+        settings: 'key',
+        streaks: '++id, type, date',
+      });
     }
-    if (_dbInstance) {
-      try { _dbInstance.close(); } catch (e) {}
+    return activeDb;
+  }
+
+  // Called by app.js inside onAuthStateChanged BEFORE any navigation or sync.
+  // Awaiting this guarantees the new DB is fully open before queries run.
+  async function switchUser(uid) {
+    if (activeDb && activeUid === uid) return activeDb;
+    if (activeDb) {
+      try { await activeDb.close(); } catch (e) { console.warn('DB close warning:', e); }
     }
-    _dbUid = uid;
-    _dbInstance = new Dexie('PerformanceBookDB_' + uid);
-    _dbInstance.version(2).stores({
+    activeUid = uid;
+    activeDb = new Dexie('PerformanceBookDB_' + uid);
+    activeDb.version(2).stores({
       yearly_plans: '++id, year, createdAt',
       monthly_plans: '++id, year, month, createdAt, submitted',
       daily_reports: '++id, [year+month+day], year, month, day, createdAt',
       settings: 'key',
       streaks: '++id, type, date',
     });
-    return _dbInstance;
+    await activeDb.open();
+    return activeDb;
   }
 
   const db = new Proxy({}, {
     get: (target, prop) => {
-      const activeDb = getDb();
-      const value = activeDb[prop];
+      const dbInst = getDb();
+      const value = dbInst[prop];
       if (typeof value === 'function') {
-        return value.bind(activeDb);
+        return value.bind(dbInst);
       }
       return value;
     }
@@ -291,6 +308,7 @@ const DB = (() => {
 
   return {
     init,
+    switchUser,
     saveYearlyPlan, getYearlyPlan, getAllYearlyPlans,
     saveMonthlyPlan, getMonthlyPlan, markMonthlySubmitted, getAllMonthlyPlans,
     saveDailyReport, getDailyReport, getMonthlyReports, getAllDailyReports, getRecentReports,

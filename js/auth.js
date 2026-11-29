@@ -165,7 +165,38 @@ const Auth = (() => {
         await firebase.auth().signOut();
         throw new Error("Your email address is not verified. Please check your inbox or spam folder for the verification link.");
       }
-      return cred.user;
+      // Fetch profile synchronously so currentUser is populated before login() returns,
+      // preventing router from evaluating null user and bouncing back to login page.
+      try {
+        const doc = await dbFirestore.collection('users').doc(cred.user.uid).get();
+        if (doc.exists) {
+          const profile = doc.data();
+          currentUser = {
+            uid: cred.user.uid,
+            email: cred.user.email,
+            displayName: profile.displayName || cred.user.displayName || 'User',
+            role: profile.role || 'member',
+            ...profile
+          };
+        } else {
+          currentUser = {
+            uid: cred.user.uid,
+            email: cred.user.email,
+            displayName: cred.user.displayName || 'User',
+            role: 'member'
+          };
+        }
+      } catch (e) {
+        console.error('Error fetching profile after login:', e);
+        currentUser = {
+          uid: cred.user.uid,
+          email: cred.user.email,
+          displayName: cred.user.displayName || 'User',
+          role: 'member'
+        };
+      }
+      triggerCallbacks();
+      return currentUser;
     } else {
       // Mock Login
       const users = JSON.parse(localStorage.getItem('perfbook_mock_users') || '[]');

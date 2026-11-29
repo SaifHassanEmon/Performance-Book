@@ -45,21 +45,19 @@ const Router = (() => {
       }
     } else {
       const isAdmin = user.isAdmin || user.role === 'admin';
-      if (isAdmin) {
-        if (page !== 'admin') {
-          page = 'admin';
-        }
-      } else {
-        if (page === 'login') {
+      const isCoAdmin = user.isCoAdmin || user.role === 'co-admin';
+      if (page === 'login') {
+        // Authenticated users never see the login page
+        page = 'home';
+      } else if (page === 'supervisor') {
+        // Only supervisors and admins can view the supervisor review page
+        const isSuper = user.isSupervisor || user.role === 'supervisor';
+        if (!isSuper && !isAdmin) {
           page = 'home';
-        } else if (page === 'supervisor') {
-          // Only supervisors can view supervisor review page
-          const isSuper = user.isSupervisor || user.role === 'supervisor';
-          if (!isSuper) {
-            page = 'home';
-          }
-        } else if (page === 'admin') {
-          // Non-admins cannot view admin page
+        }
+      } else if (page === 'admin') {
+        // Only admins and co-admins can view the admin panel
+        if (!isAdmin && !isCoAdmin) {
           page = 'home';
         }
       }
@@ -76,6 +74,8 @@ const Router = (() => {
     render(opts);
   }
 
+  let _pendingRenderTimer = null; // Cancel overlapping scheduled renders
+
   function render(opts = {}) {
     const mainContent = document.getElementById('main-content');
     if (!mainContent) return;
@@ -86,16 +86,42 @@ const Router = (() => {
       return;
     }
 
+    // Cancel any previously scheduled render to prevent overlapping async
+    // page renders that clear the DOM mid-fetch and leave a loading spinner.
+    if (_pendingRenderTimer !== null) {
+      clearTimeout(_pendingRenderTimer);
+      _pendingRenderTimer = null;
+    }
+
     // Page exit animation
     mainContent.classList.add('page-exit');
-    
-    setTimeout(() => {
+
+    // Snapshot the target page so stale callbacks can self-abort
+    const renderPage = currentPage;
+
+    _pendingRenderTimer = setTimeout(async () => {
+      _pendingRenderTimer = null;
+
+      // If another navigation fired while we waited, skip this stale render
+      if (currentPage !== renderPage) return;
+
       mainContent.classList.remove('page-exit');
       mainContent.innerHTML = '';
       mainContent.removeAttribute('style'); // Reset inline style overrides from other pages
-      
-      renderFn(mainContent, opts);
-      
+
+      try {
+        await renderFn(mainContent, opts);
+      } catch (err) {
+        console.error(`Page render error on '${renderPage}':`, err);
+        mainContent.innerHTML = `
+          <div style="padding:2rem;text-align:center;">
+            <div style="font-size:2.5rem;margin-bottom:1rem;">&#9888;&#65039;</div>
+            <h3>Something went wrong loading this page</h3>
+            <p style="color:var(--text-secondary);margin-top:.5rem;font-size:.875rem;">${err.message || 'Unknown error'}</p>
+            <button onclick="Router.navigate('home',{force:true})" style="margin-top:1rem;" class="btn btn-primary">Go Home</button>
+          </div>`;
+      }
+
       // Page enter animation
       mainContent.classList.add('page-enter');
       setTimeout(() => mainContent.classList.remove('page-enter'), 300);
@@ -159,7 +185,7 @@ const Router = (() => {
     // Show back button for sub-pages (not showing back btn for main dashboard links)
     const mainPages = ['home', 'daily-report', 'monthly-plan', 'analytics', 'settings', 'login'];
     if (backBtn) {
-      backBtn.style.display = (mainPages.includes(currentPage) || isAdmin) ? 'none' : '';
+      backBtn.style.display = mainPages.includes(currentPage) ? 'none' : '';
     }
     if (helpBtn) {
       helpBtn.style.display = currentPage === 'daily-report' ? '' : 'none';

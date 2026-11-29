@@ -112,7 +112,7 @@ Router.register('admin', async function (container) {
                   <div style="display: flex; align-items: center; gap: 10px;">
                     <h4 style="font-size: 1.05rem; font-weight: 700; color: var(--green-400);">${u.displayName || 'Unnamed User'}</h4>
                     
-                    ${isAdmin && u.uid !== 'hardcoded_admin_uid' && u.uid !== user.uid ? `
+                    ${isAdmin && u.uid !== 'hardcoded_admin_uid' && u.uid !== user.uid && !isUserAdmin ? `
                       <button class="admin-remove-user-btn" data-uid="${u.uid}" data-name="${u.displayName || u.email}" style="background: rgba(239, 68, 68, 0.1); color: var(--color-error); border: 1px solid rgba(239, 68, 68, 0.25); padding: 3px 8px; font-size: 0.65rem; font-weight: 700; border-radius: 4px; cursor: pointer; transition: all 0.2s;">
                         Remove
                       </button>
@@ -509,6 +509,14 @@ Router.register('admin', async function (container) {
             ? `Are you sure you want to make ${targetUser.displayName} an Admin?`
             : `Are you sure you want to remove Admin privileges from ${targetUser.displayName}?`;
           
+          // Prevent demoting another admin
+          const targetUserChk = usersList.find(u => u.uid === uid);
+          if (!isUserAdmin && targetUserChk && (targetUserChk.isAdmin || targetUserChk.role === 'admin')) {
+            App.showToast('You cannot remove Admin from another Admin account.', 'error');
+            check.checked = true;
+            return;
+          }
+
           if (!confirm(confirmMsg)) {
             check.checked = !isUserAdmin;
             return;
@@ -649,6 +657,12 @@ Router.register('admin', async function (container) {
           const name = btn.getAttribute('data-name');
           const confirmMsg = `Are you sure you want to permanently delete user "${name}"?\nThis removes all their booklets/reports.`;
           
+          const targetForDel = usersList.find(u => u.uid === uid);
+          if (targetForDel && (targetForDel.isAdmin || targetForDel.role === 'admin')) {
+            App.showToast('You cannot remove another Admin account.', 'error');
+            return;
+          }
+
           if (confirm(confirmMsg)) {
             App.showToast("Deleting user...", "info");
             try {

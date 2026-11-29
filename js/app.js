@@ -48,16 +48,24 @@ const App = (() => {
 
       // Enforce route guards dynamically on auth state change
       Auth.onAuthStateChanged(async (user) => {
+        // Switch the per-user Dexie database BEFORE navigating so all
+        // subsequent queries use the correct DB and there is no race
+        // between closing the old DB and running page queries.
+        const uid = user ? user.uid : 'default';
+        if (typeof DB !== 'undefined' && typeof DB.switchUser === 'function') {
+          try { await DB.switchUser(uid); } catch (e) { console.error('DB.switchUser failed:', e); }
+        }
+
         const page = Router.getCurrentPage();
         if (!user) {
           if (page !== 'login') {
             Router.navigate('login');
           }
         } else {
+          // Only navigate when on login page; re-navigating an already-loaded
+          // page causes overlapping async renders and infinite loading spinners.
           if (page === 'login') {
             Router.navigate('home');
-          } else {
-            Router.navigate(page, { force: true });
           }
 
           // Sync down data from Firestore after login so all devices stay in sync

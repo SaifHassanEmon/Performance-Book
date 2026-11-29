@@ -160,6 +160,20 @@ Router.register('home', async function (container) {
         <div class="quick-action-title" data-i18n="home.salatTimes">${I18n.t('home.salatTimes')}</div>
         <div class="quick-action-desc"  data-i18n="home.salatTimesDesc">${I18n.t('home.salatTimesDesc')}</div>
       </button>
+      ${(user && (user.isSupervisor || user.role === 'supervisor' || user.isAdmin || user.role === 'admin')) ? `
+      <button class="quick-action-card" data-nav="supervisor">
+        <div class="quick-action-icon amber">👁️</div>
+        <div class="quick-action-title">Supervisor View</div>
+        <div class="quick-action-desc">Review submitted member monthly reports</div>
+      </button>
+      ` : ''}
+      ${(user && (user.isSupervisor || user.role === 'supervisor' || user.isAdmin || user.role === 'admin')) ? `
+      <button class="quick-action-card" data-nav="supervisor">
+        <div class="quick-action-icon amber">👁️</div>
+        <div class="quick-action-title">Supervisor View</div>
+        <div class="quick-action-desc">Review submitted member monthly reports</div>
+      </button>
+      ` : ''}
       ${(user && (user.isCoAdmin || user.role === 'co-admin')) ? `
       <button class="quick-action-card" data-nav="admin">
         <div class="quick-action-icon purple">🏢</div>
