@@ -318,20 +318,30 @@ const Auth = (() => {
   async function register(email, password, displayName, additionalData = {}) {
     const mobile = additionalData.mobile || '';
     if (FirebaseAvailable) {
-      // Check if phone number already exists
+      // Create user auth account first so Firestore requests are authenticated
+      const cred = await firebase.auth().createUserWithEmailAndPassword(email, password);
+
+      // Check if phone number already exists (skip gracefully if rules disallow listing users)
       if (mobile) {
-        const querySnapshot = await dbFirestore.collection('users')
-          .where('mobile', '==', mobile)
-          .limit(1)
-          .get();
-        if (!querySnapshot.empty) {
-          throw new Error("Mobile number already registered by another account.");
+        try {
+          const querySnapshot = await dbFirestore.collection('users')
+            .where('mobile', '==', mobile)
+            .limit(1)
+            .get();
+          if (!querySnapshot.empty) {
+            await cred.user.delete().catch(() => {});
+            throw new Error("Mobile number already registered by another account.");
+          }
+        } catch (mobileErr) {
+          if (mobileErr && mobileErr.message === "Mobile number already registered by another account.") {
+            throw mobileErr;
+          }
+          if (!mobileErr || mobileErr.code !== 'permission-denied') {
+            console.warn("Mobile uniqueness check skipped:", mobileErr);
+          }
         }
       }
 
-      // Create user auth account
-      const cred = await firebase.auth().createUserWithEmailAndPassword(email, password);
-      
       // Update display name
       await cred.user.updateProfile({ displayName });
 
@@ -352,13 +362,13 @@ const Auth = (() => {
         supervisedUposakhas: []
       };
       await dbFirestore.collection('users').doc(cred.user.uid).set(userProfile);
-      
-      // Send verification email
+
+      // Send verification email with clickable link to user's inbox
       await cred.user.sendEmailVerification();
 
-      // Sign out immediately so they must verify first before they can log in
+      // Sign out immediately so they must verify via the email link before logging in
       await firebase.auth().signOut();
-      
+
       return cred.user;
     } else {
       // Mock Register
