@@ -58,10 +58,33 @@ const Auth = (() => {
                 ...profile
               };
             } else {
-              // The user profile has been deleted by an admin!
-              console.warn("User profile not found in Firestore. Signing out deleted user.");
-              await firebase.auth().signOut();
-              currentUser = null;
+              const pendingRaw = localStorage.getItem('perfbook_pending_profile_' + firebaseUser.uid);
+              if (pendingRaw) {
+                const pending = JSON.parse(pendingRaw);
+                const userProfile = {
+                  uid: firebaseUser.uid,
+                  email: firebaseUser.email,
+                  displayName: pending.displayName || firebaseUser.displayName || 'User',
+                  role: 'member',
+                  createdAt: new Date().toISOString(),
+                  mobile: pending.mobile || '',
+                  university: pending.university || '',
+                  bloodGroup: pending.bloodGroup || '',
+                  sakha: '',
+                  thana: '',
+                  ward: '',
+                  uposakha: '',
+                  supervisedUposakhas: []
+                };
+                await dbFirestore.collection('users').doc(firebaseUser.uid).set(userProfile);
+                localStorage.removeItem('perfbook_pending_profile_' + firebaseUser.uid);
+                currentUser = userProfile;
+              } else {
+                // The user profile has been deleted by an admin!
+                console.warn("User profile not found in Firestore. Signing out deleted user.");
+                await firebase.auth().signOut();
+                currentUser = null;
+              }
             }
           } catch (e) {
             console.error("Error fetching Firestore user profile:", e);
@@ -184,12 +207,35 @@ const Auth = (() => {
             ...profile
           };
         } else {
-          currentUser = {
-            uid: cred.user.uid,
-            email: cred.user.email,
-            displayName: cred.user.displayName || 'User',
-            role: 'member'
-          };
+          const pendingRaw = localStorage.getItem('perfbook_pending_profile_' + cred.user.uid);
+          if (pendingRaw) {
+            const pending = JSON.parse(pendingRaw);
+            const userProfile = {
+              uid: cred.user.uid,
+              email: cred.user.email,
+              displayName: pending.displayName || cred.user.displayName || 'User',
+              role: 'member',
+              createdAt: new Date().toISOString(),
+              mobile: pending.mobile || '',
+              university: pending.university || '',
+              bloodGroup: pending.bloodGroup || '',
+              sakha: '',
+              thana: '',
+              ward: '',
+              uposakha: '',
+              supervisedUposakhas: []
+            };
+            await dbFirestore.collection('users').doc(cred.user.uid).set(userProfile);
+            localStorage.removeItem('perfbook_pending_profile_' + cred.user.uid);
+            currentUser = userProfile;
+          } else {
+            currentUser = {
+              uid: cred.user.uid,
+              email: cred.user.email,
+              displayName: cred.user.displayName || 'User',
+              role: 'member'
+            };
+          }
         }
       } catch (e) {
         console.error('Error fetching profile after login:', e);
@@ -318,8 +364,49 @@ const Auth = (() => {
   async function register(email, password, displayName, additionalData = {}) {
     const mobile = additionalData.mobile || '';
     if (FirebaseAvailable) {
-      // Create user auth account first so Firestore requests are authenticated
-      const cred = await firebase.auth().createUserWithEmailAndPassword(email, password);
+      let cred;
+      try {
+        // Create user auth account first so Firestore requests are authenticated
+        cred = await firebase.auth().createUserWithEmailAndPassword(email, password);
+      } catch (authErr) {
+        // If a previous signup attempt created the Auth user but didn't finish verification, resend the link
+        if (authErr && authErr.code === 'auth/email-already-in-use') {
+          try {
+            const existingCred = await firebase.auth().signInWithEmailAndPassword(email, password);
+            if (!existingCred.user.emailVerified) {
+              localStorage.setItem('perfbook_pending_profile_' + existingCred.user.uid, JSON.stringify({
+                displayName,
+                mobile,
+                university: additionalData.university || '',
+                bloodGroup: additionalData.bloodGroup || ''
+              }));
+              await existingCred.user.sendEmailVerification();
+              await firebase.auth().signOut();
+              return existingCred.user;
+            }
+            await firebase.auth().signOut();
+            throw new Error("This email is already registered and verified. Please log in.");
+          } catch (signInErr) {
+            if (signInErr.message && signInErr.message.includes("already registered")) throw signInErr;
+            throw authErr;
+          }
+        }
+        throw authErr;
+      }
+
+      // Save pending profile locally in case Firestore rules require email_verified before writing users/{uid}
+      localStorage.setItem('perfbook_pending_profile_' + cred.user.uid, JSON.stringify({
+        displayName,
+        mobile,
+        university: additionalData.university || '',
+        bloodGroup: additionalData.bloodGroup || ''
+      }));
+
+      // Update display name
+      await cred.user.updateProfile({ displayName });
+
+      // Send verification email with clickable link to user's inbox BEFORE Firestore writes
+      await cred.user.sendEmailVerification();
 
       // Check if phone number already exists (skip gracefully if rules disallow listing users)
       if (mobile) {
@@ -329,6 +416,7 @@ const Auth = (() => {
             .limit(1)
             .get();
           if (!querySnapshot.empty) {
+            localStorage.removeItem('perfbook_pending_profile_' + cred.user.uid);
             await cred.user.delete().catch(() => {});
             throw new Error("Mobile number already registered by another account.");
           }
@@ -342,10 +430,7 @@ const Auth = (() => {
         }
       }
 
-      // Update display name
-      await cred.user.updateProfile({ displayName });
-
-      // Save user profile & default role 'member' to Firestore
+      // Save user profile & default role 'member' to Firestore (deferred to first verified login if permission-denied)
       const userProfile = {
         uid: cred.user.uid,
         email,
@@ -361,10 +446,16 @@ const Auth = (() => {
         uposakha: '',
         supervisedUposakhas: []
       };
-      await dbFirestore.collection('users').doc(cred.user.uid).set(userProfile);
-
-      // Send verification email with clickable link to user's inbox
-      await cred.user.sendEmailVerification();
+      try {
+        await dbFirestore.collection('users').doc(cred.user.uid).set(userProfile);
+        localStorage.removeItem('perfbook_pending_profile_' + cred.user.uid);
+      } catch (fsErr) {
+        if (fsErr && fsErr.code === 'permission-denied') {
+          console.warn("Firestore profile write deferred until email verification:", fsErr);
+        } else {
+          throw fsErr;
+        }
+      }
 
       // Sign out immediately so they must verify via the email link before logging in
       await firebase.auth().signOut();
