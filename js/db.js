@@ -9,18 +9,37 @@ const DB = (() => {
   let activeDb = null;
   let activeUid = null;
 
+  function configureSchema(dbInstance) {
+    dbInstance.version(2).stores({
+      yearly_plans: '++id, year, createdAt',
+      monthly_plans: '++id, year, month, createdAt, submitted',
+      daily_reports: '++id, [year+month+day], year, month, day, createdAt',
+      settings: 'key',
+      streaks: '++id, type, date',
+    });
+    dbInstance.version(3).stores({
+      yearly_plans: '++id, year, createdAt',
+      monthly_plans: '++id, [year+month], year, month, createdAt, submitted',
+      daily_reports: '++id, [year+month+day], [year+month], year, month, day, createdAt',
+      settings: 'key',
+      streaks: '++id, type, date',
+    });
+  }
+
+  function getLocalDateString(date = new Date()) {
+    const d = date instanceof Date ? date : new Date(date);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   function getDb() {
     if (!activeDb) {
       // Bootstrap with 'default' until switchUser() is called by app.js
       activeUid = 'default';
       activeDb = new Dexie('PerformanceBookDB_default');
-      activeDb.version(2).stores({
-        yearly_plans: '++id, year, createdAt',
-        monthly_plans: '++id, year, month, createdAt, submitted',
-        daily_reports: '++id, [year+month+day], year, month, day, createdAt',
-        settings: 'key',
-        streaks: '++id, type, date',
-      });
+      configureSchema(activeDb);
     }
     return activeDb;
   }
@@ -34,13 +53,7 @@ const DB = (() => {
     }
     activeUid = uid;
     activeDb = new Dexie('PerformanceBookDB_' + uid);
-    activeDb.version(2).stores({
-      yearly_plans: '++id, year, createdAt',
-      monthly_plans: '++id, year, month, createdAt, submitted',
-      daily_reports: '++id, [year+month+day], year, month, day, createdAt',
-      settings: 'key',
-      streaks: '++id, type, date',
-    });
+    configureSchema(activeDb);
     await activeDb.open();
     return activeDb;
   }
@@ -79,19 +92,19 @@ const DB = (() => {
 
   // ---- Monthly Plans ----
   async function saveMonthlyPlan(data) {
-    const all = await db.monthly_plans
-      .filter(p => p.year === data.year && p.month === data.month)
+    const existing = await db.monthly_plans
+      .where({ year: data.year, month: data.month })
       .first();
     
-    if (all) {
-      return db.monthly_plans.update(all.id, { ...data, updatedAt: new Date().toISOString() });
+    if (existing) {
+      return db.monthly_plans.update(existing.id, { ...data, updatedAt: new Date().toISOString() });
     }
     return db.monthly_plans.add({ ...data, createdAt: new Date().toISOString(), submitted: false });
   }
 
   async function getMonthlyPlan(year, month) {
     return db.monthly_plans
-      .filter(p => p.year === year && p.month === month)
+      .where({ year, month })
       .first();
   }
 
@@ -109,7 +122,7 @@ const DB = (() => {
   // ---- Daily Reports ----
   async function saveDailyReport(year, month, day, data) {
     const existing = await db.daily_reports
-      .filter(r => r.year === year && r.month === month && r.day === day)
+      .where({ year, month, day })
       .first();
     
     if (existing) {
@@ -120,13 +133,13 @@ const DB = (() => {
 
   async function getDailyReport(year, month, day) {
     return db.daily_reports
-      .filter(r => r.year === year && r.month === month && r.day === day)
+      .where({ year, month, day })
       .first();
   }
 
   async function getMonthlyReports(year, month) {
     return db.daily_reports
-      .filter(r => r.year === year && r.month === month)
+      .where({ year, month })
       .toArray();
   }
 
@@ -150,8 +163,8 @@ const DB = (() => {
 
   // ---- Streak Tracking ----
   async function recordEntry(date) {
-    const dateStr = typeof date === 'string' ? date : date.toISOString().split('T')[0];
-    const existing = await db.streaks.filter(s => s.date === dateStr).first();
+    const dateStr = typeof date === 'string' ? date : getLocalDateString(date);
+    const existing = await db.streaks.where('date').equals(dateStr).first();
     if (!existing) {
       return db.streaks.add({ type: 'daily', date: dateStr });
     }
@@ -168,10 +181,10 @@ const DB = (() => {
     today.setHours(0, 0, 0, 0);
 
     // Check if today or yesterday has an entry
-    const todayStr = today.toISOString().split('T')[0];
+    const todayStr = getLocalDateString(today);
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = yesterday.toISOString().split('T')[0];
+    const yesterdayStr = getLocalDateString(yesterday);
 
     const hasToday = entries.some(e => e.date === todayStr);
     const hasYesterday = entries.some(e => e.date === yesterdayStr);
@@ -186,7 +199,7 @@ const DB = (() => {
       
       for (let i = 1; i < 365; i++) {
         checkDate.setDate(checkDate.getDate() - 1);
-        const checkStr = checkDate.toISOString().split('T')[0];
+        const checkStr = getLocalDateString(checkDate);
         if (entries.some(e => e.date === checkStr)) {
           current++;
         } else {
@@ -309,6 +322,7 @@ const DB = (() => {
   return {
     init,
     switchUser,
+    getLocalDateString,
     saveYearlyPlan, getYearlyPlan, getAllYearlyPlans,
     saveMonthlyPlan, getMonthlyPlan, markMonthlySubmitted, getAllMonthlyPlans,
     saveDailyReport, getDailyReport, getMonthlyReports, getAllDailyReports, getRecentReports,

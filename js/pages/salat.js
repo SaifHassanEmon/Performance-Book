@@ -64,7 +64,7 @@ Router.register('salat', async function (container) {
   }
 
   async function getSalatTimings(lat, lon) {
-    const todayKey = new Date().toISOString().split('T')[0];
+    const todayKey = DB.getLocalDateString();
     const cacheKey = `salat_timings_${todayKey}_${lat.toFixed(3)}_${lon.toFixed(3)}`;
     
     const cached = localStorage.getItem(cacheKey);

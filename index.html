@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Performance Book — Digital Islamic daily life tracker for Quran study, Hadith, Salat, academic progress, and organizational reporting.">
     <meta name="theme-color" content="#059669">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -33,29 +33,13 @@
     
     <script>
       window.addEventListener('error', function(e) {
-        const main = document.getElementById('main-content');
-        if (main) {
-          main.innerHTML = `
-            <div style="color:#ef4444; padding:20px; font-family:sans-serif; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.2); margin:20px; border-radius:8px; line-height:1.5; text-align:left;">
-              <h3 style="margin-top:0; color:#ef4444;">⚠️ Runtime Error</h3>
-              <p><strong>Message:</strong> ${e.message}</p>
-              <p><strong>File:</strong> ${e.filename}:${e.lineno}:${e.colno}</p>
-              <pre style="background:rgba(0,0,0,0.2); padding:10px; border-radius:4px; overflow:auto; font-size:0.85rem; color:#fff;">${e.error && e.error.stack ? e.error.stack : 'No stack trace available'}</pre>
-            </div>
-          `;
+        console.error('Runtime Error:', e.message, e.filename, e.lineno, e.error);
+        if (typeof App !== 'undefined' && typeof App.showToast === 'function') {
+          App.showToast('An unexpected error occurred.', 'error');
         }
       });
       window.addEventListener('unhandledrejection', function(e) {
-        const main = document.getElementById('main-content');
-        if (main) {
-          main.innerHTML = `
-            <div style="color:#ef4444; padding:20px; font-family:sans-serif; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.2); margin:20px; border-radius:8px; line-height:1.5; text-align:left;">
-              <h3 style="margin-top:0; color:#ef4444;">⚠️ Unhandled Promise Rejection</h3>
-              <p><strong>Reason:</strong> ${e.reason ? (e.reason.message || e.reason) : 'Unknown rejection'}</p>
-              <pre style="background:rgba(0,0,0,0.2); padding:10px; border-radius:4px; overflow:auto; font-size:0.85rem; color:#fff;">${e.reason && e.reason.stack ? e.reason.stack : 'No stack trace available'}</pre>
-            </div>
-          `;
-        }
+        console.error('Unhandled Promise Rejection:', e.reason);
       });
     </script>
     <link rel="stylesheet" href="css/main.css">

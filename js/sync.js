@@ -177,13 +177,17 @@ const Sync = (() => {
       const coAdminThana = user.thana || '';
       let users = [];
       if (FirebaseAvailable) {
-        const uSnap = await dbFirestore.collection('users').get();
+        const uSnap = await dbFirestore.collection('users')
+          .where('thana', '==', coAdminThana)
+          .get();
         uSnap.forEach(d => users.push(d.data()));
+        const thanaUserIds = users.map(u => u.uid);
+        return reports.filter(r => thanaUserIds.includes(r.uid));
       } else {
         users = JSON.parse(localStorage.getItem('perfbook_mock_users') || '[]');
+        const thanaUserIds = users.filter(u => u.thana === coAdminThana).map(u => u.uid);
+        return reports.filter(r => thanaUserIds.includes(r.uid));
       }
-      const thanaUserIds = users.filter(u => u.thana === coAdminThana).map(u => u.uid);
-      return reports.filter(r => thanaUserIds.includes(r.uid));
     } else {
       return reports;
     }

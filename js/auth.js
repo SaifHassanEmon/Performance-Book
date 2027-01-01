@@ -10,31 +10,35 @@ const Auth = (() => {
 
   // Initialize Auth module
   function init() {
-    // Check for hardcoded supervisor session
-    const isSupervisorSession = localStorage.getItem('perfbook_supervisor_session') === 'true';
-    if (isSupervisorSession) {
-      currentUser = {
-        uid: 'hardcoded_supervisor_uid',
-        email: 'supervisor@icsbook.info',
-        displayName: 'Supervisor',
-        role: 'supervisor',
-        supervisedUposakhas: ['Safa', 'Marwa', 'Jabale Arafa']
-      };
-      setTimeout(() => triggerCallbacks(), 100);
-      return;
-    }
+    // Hardcoded demo sessions are only permitted in offline mock mode
+    if (!FirebaseAvailable) {
+      const isSupervisorSession = localStorage.getItem('perfbook_supervisor_session') === 'true';
+      if (isSupervisorSession) {
+        currentUser = {
+          uid: 'hardcoded_supervisor_uid',
+          email: 'supervisor@icsbook.info',
+          displayName: 'Supervisor',
+          role: 'supervisor',
+          supervisedUposakhas: ['Safa', 'Marwa', 'Jabale Arafa']
+        };
+        setTimeout(() => triggerCallbacks(), 100);
+        return;
+      }
 
-    // Check for hardcoded admin session
-    const isAdminSession = localStorage.getItem('perfbook_admin_session') === 'true';
-    if (isAdminSession) {
-      currentUser = {
-        uid: 'hardcoded_admin_uid',
-        email: 'admin@icsbook.info',
-        displayName: 'Admin',
-        role: 'admin'
-      };
-      setTimeout(() => triggerCallbacks(), 100);
-      return;
+      const isAdminSession = localStorage.getItem('perfbook_admin_session') === 'true';
+      if (isAdminSession) {
+        currentUser = {
+          uid: 'hardcoded_admin_uid',
+          email: 'admin@icsbook.info',
+          displayName: 'Admin',
+          role: 'admin'
+        };
+        setTimeout(() => triggerCallbacks(), 100);
+        return;
+      }
+    } else {
+      localStorage.removeItem('perfbook_supervisor_session');
+      localStorage.removeItem('perfbook_admin_session');
     }
 
     if (FirebaseAvailable) {
@@ -131,31 +135,32 @@ const Auth = (() => {
 
   // ---- Login ----
   async function login(email, password) {
-    // Hardcoded admin login
-    if (email.toLowerCase() === 'admin@icsbook.info' && password === 'admin123') {
-      currentUser = {
-        uid: 'hardcoded_admin_uid',
-        email: 'admin@icsbook.info',
-        displayName: 'Admin',
-        role: 'admin'
-      };
-      localStorage.setItem('perfbook_admin_session', 'true');
-      triggerCallbacks();
-      return currentUser;
-    }
+    // Hardcoded demo logins are only permitted in offline mock mode
+    if (!FirebaseAvailable) {
+      if (email.toLowerCase() === 'admin@icsbook.info' && password === 'admin123') {
+        currentUser = {
+          uid: 'hardcoded_admin_uid',
+          email: 'admin@icsbook.info',
+          displayName: 'Admin',
+          role: 'admin'
+        };
+        localStorage.setItem('perfbook_admin_session', 'true');
+        triggerCallbacks();
+        return currentUser;
+      }
 
-    // Hardcoded supervisor login
-    if (email.toLowerCase() === 'supervisor@icsbook.info' && password === 'supervisor123') {
-      currentUser = {
-        uid: 'hardcoded_supervisor_uid',
-        email: 'supervisor@icsbook.info',
-        displayName: 'Supervisor',
-        role: 'supervisor',
-        supervisedUposakhas: ['Safa', 'Marwa', 'Jabale Arafa']
-      };
-      localStorage.setItem('perfbook_supervisor_session', 'true');
-      triggerCallbacks();
-      return currentUser;
+      if (email.toLowerCase() === 'supervisor@icsbook.info' && password === 'supervisor123') {
+        currentUser = {
+          uid: 'hardcoded_supervisor_uid',
+          email: 'supervisor@icsbook.info',
+          displayName: 'Supervisor',
+          role: 'supervisor',
+          supervisedUposakhas: ['Safa', 'Marwa', 'Jabale Arafa']
+        };
+        localStorage.setItem('perfbook_supervisor_session', 'true');
+        triggerCallbacks();
+        return currentUser;
+      }
     }
 
     if (FirebaseAvailable) {
@@ -216,7 +221,27 @@ const Auth = (() => {
   async function loginWithGoogle() {
     if (FirebaseAvailable) {
       const provider = new firebase.auth.GoogleAuthProvider();
-      const cred = await firebase.auth().signInWithPopup(provider);
+      let cred;
+      const isCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+      const CapFirebaseAuth = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication;
+
+      if (isCapacitor && CapFirebaseAuth && typeof CapFirebaseAuth.signInWithGoogle === 'function') {
+        const result = await CapFirebaseAuth.signInWithGoogle();
+        const idToken = result && result.credential && result.credential.idToken;
+        if (!idToken) throw new Error('Google Sign-In did not return an ID token.');
+        const oauthCred = firebase.auth.GoogleAuthProvider.credential(idToken);
+        cred = await firebase.auth().signInWithCredential(oauthCred);
+      } else {
+        try {
+          cred = await firebase.auth().signInWithPopup(provider);
+        } catch (popupErr) {
+          if (popupErr && (popupErr.code === 'auth/popup-blocked' || popupErr.code === 'auth/operation-not-supported-in-this-environment' || isCapacitor)) {
+            await firebase.auth().signInWithRedirect(provider);
+            return null;
+          }
+          throw popupErr;
+        }
+      }
       
       // Google accounts are pre-verified. Check/create user profile in Firestore
       const doc = await dbFirestore.collection('users').doc(cred.user.uid).get();

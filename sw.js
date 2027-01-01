@@ -1,4 +1,4 @@
-const CACHE_NAME = 'perfbook-v17';
+const CACHE_NAME = 'perfbook-v18';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -21,6 +21,7 @@ const STATIC_ASSETS = [
   './js/pages/settings.js',
   './js/pages/profile.js',
   './js/pages/login.js',
+  './js/pages/admin.js',
   './js/pages/supervisor.js',
   './js/vendor/chart.umd.min.js',
   './js/vendor/dexie.min.js',
