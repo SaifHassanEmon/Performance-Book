@@ -91,6 +91,11 @@ Router.register('login', async function (container) {
             <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-block" style="margin-top: var(--space-lg); font-weight: 600;">
               Login
             </button>
+
+            <!-- Verification Notice Banner -->
+            <div id="verification-notice-banner" style="display: none; margin-top: var(--space-md); padding: 10px 12px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fbbf24; font-size: 0.78rem; line-height: 1.45; text-align: left;">
+              <strong>📧 Verification email sent!</strong> Please check your <strong>Spam / Junk folder</strong> (as well as your Inbox) and click the verification link before logging in.
+            </div>
             
             <!-- Resend verification link container -->
             <div id="resend-verification-container" style="display: none; text-align: center; margin-top: var(--space-md); font-size: 0.75rem;">
@@ -150,6 +155,7 @@ Router.register('login', async function (container) {
     // Resend verification link click
     const resendBtn = container.querySelector('#auth-resend-btn');
     const resendContainer = container.querySelector('#resend-verification-container');
+    const noticeBanner = container.querySelector('#verification-notice-banner');
     if (resendBtn) {
       resendBtn.addEventListener('click', async () => {
         const email = container.querySelector('#auth-email').value;
@@ -162,7 +168,8 @@ Router.register('login', async function (container) {
         resendBtn.textContent = 'Sending...';
         try {
           await Auth.resendVerification(email, password);
-          App.showToast('Verification email resent successfully! Please check your Inbox and Spam/Junk folder.', 'success');
+          App.showToast('Verification link resent! Please check your Spam / Junk folder and Inbox.', 'success', 7000);
+          if (noticeBanner) noticeBanner.style.display = 'block';
           if (resendContainer) {
             resendContainer.style.display = 'none';
           }
@@ -210,7 +217,8 @@ Router.register('login', async function (container) {
             const additionalData = { mobile, university, bloodGroup };
             await Auth.register(email, password, name, additionalData);
              if (typeof FirebaseAvailable !== 'undefined' && FirebaseAvailable) {
-              App.showToast('Registration successful! A verification email has been sent. Please check your Inbox and Spam/Junk folder!', 'success');
+              App.showToast('Verification link sent! Please check your Spam / Junk folder and Inbox.', 'success', 7000);
+              if (noticeBanner) noticeBanner.style.display = 'block';
             } else {
               App.showToast('Registration successful! (Offline Mock Mode: No email sent)', 'success');
             }
